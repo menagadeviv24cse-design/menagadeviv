@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>CPU Scheduling  with Gantt Chart</title>
+<style>
+body{
+    font-family: Arial;
+    background: linear-gradient(to right,#4e73df,#1cc88a);
+    text-align:center;
+    color:white;
+}
+.box{
+    background:white;
+    color:black;
+    width:95%;
+    margin:auto;
+    padding:20px;
+    border-radius:10px;
+}
+input,select,button{
+    padding:6px;
+    margin:5px;
+}
+table{
+    width:100%;
+    border-collapse:collapse;
+    margin-top:20px;
+}
+th,td{
+    border:1px solid black;
+    padding:8px;
+}
+th{
+    background:#4e73df;
+    color:white;
+}
+#gantt{
+    margin-top:30px;
+    display:flex;
+    justify-content:center;
+    align-items:flex-end;
+}
+.block{
+    padding:10px;
+    border:1px solid black;
+    background:#36b9cc;
+    margin-right:2px;
+    color:white;
+}
+.time{
+    font-size:12px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>CPU Scheduling </h1>
+
+<div class="box">
+
+<label>Number of Processes:</label>
+<input type="number" id="n" min="1">
+<button onclick="createInputs()">Create</button>
+<br>
+
+<label>Select Algorithm:</label>
+<select id="algo">
+<option value="fcfs">FCFS</option>
+<option value="sjf">SJF</option>
+<option value="priority">Priority</option>
+<option value="rr">Round Robin</option>
+<option value="srtf">SRTF</option>
+</select>
+
+<input type="number" id="quantum" placeholder="Time Quantum (RR)">
+<br>
+
+<div id="inputs"></div>
+
+<button onclick="calculate()">Calculate</button>
+
+<div id="result"></div>
+
+<h2>Gantt Chart</h2>
+<div id="gantt"></div>
+
+</div>
+
+<script>
+
+function createInputs(){
+    let n=document.getElementById("n").value;
+    let div=document.getElementById("inputs");
+    div.innerHTML="";
+
+    for(let i=0;i<n;i++){
+        div.innerHTML+=`
+        <h3>Process ${i+1}</h3>
+        Arrival: <input type="number" id="at${i}">
+        Burst: <input type="number" id="bt${i}">
+        Priority: <input type="number" id="pr${i}"><br>
+        `;
+    }
+}
+
+function calculate(){
+    let n=parseInt(document.getElementById("n").value);
+    let algo=document.getElementById("algo").value;
+    let quantum=parseInt(document.getElementById("quantum").value);
+
+    let processes=[];
+    let gantt=[];
+    let time=0;
+
+    for(let i=0;i<n;i++){
+        processes.push({
+            id:i+1,
+            at:parseInt(document.getElementById("at"+i).value),
+            bt:parseInt(document.getElementById("bt"+i).value),
+            pr:parseInt(document.getElementById("pr"+i).value),
+            remaining:parseInt(document.getElementById("bt"+i).value),
+            ct:0
+        });
+    }
+
+    if(algo=="fcfs"){
+        processes.sort((a,b)=>a.at-b.at);
+        for(let p of processes){
+            if(time<p.at) time=p.at;
+            gantt.push({id:p.id,start:time,duration:p.bt});
+            time+=p.bt;
+            p.ct=time;
+        }
+    }
+
+    else if(algo=="sjf"){
+        let completed=0;
+        while(completed<n){
+            let ready=processes.filter(p=>p.at<=time && p.ct==0);
+            if(ready.length==0){time++;continue;}
+            ready.sort((a,b)=>a.bt-b.bt);
+            let p=ready[0];
+            gantt.push({id:p.id,start:time,duration:p.bt});
+            time+=p.bt;
+            p.ct=time;
+            completed++;
+        }
+    }
+
+    else if(algo=="priority"){
+        let completed = 0;
+
+        while(completed < n){
+
+            let idx = -1;
+            let bestPriority = Infinity;
+
+            for(let i=0;i<n;i++){
+                if(processes[i].at <= time && processes[i].ct === 0){
+
+                    if(processes[i].pr < bestPriority){
+                        bestPriority = processes[i].pr;
+                        idx = i;
+                    }
+                    else if(processes[i].pr === bestPriority){
+                        if(processes[i].at < processes[idx].at){
+                            idx = i;
+                        }
+                    }
+                }
+            }
+
+            if(idx === -1){
+                time++;
+                continue;
+            }
+
+            let p = processes[idx];
+
+            gantt.push({id:p.id,start:time,duration:p.bt});
+
+            time += p.bt;
+            p.ct = time;
+
+            completed++;
+        }
+    }
+
+    else if(algo=="rr"){
+        processes.sort((a,b)=>a.at-b.at);
+        let queue=[];
+        let i=0;
+
+        while(queue.length>0 || i<n){
+            if(queue.length==0 && time<processes[i].at)
+                time=processes[i].at;
+
+            while(i<n && processes[i].at<=time){
+                queue.push(processes[i]);
+                i++;
+            }
+
+            let p=queue.shift();
+            let exec=Math.min(quantum,p.remaining);
+            gantt.push({id:p.id,start:time,duration:exec});
+            p.remaining-=exec;
+            time+=exec;
+
+            while(i<n && processes[i].at<=time){
+                queue.push(processes[i]);
+                i++;
+            }
+
+            if(p.remaining>0)
+                queue.push(p);
+            else
+                p.ct=time;
+        }
+    }
+
+    else if(algo=="srtf"){
+        let completed=0;
+
+        while(completed<n){
+            let ready=processes.filter(p=>p.at<=time && p.remaining>0);
+
+            if(ready.length==0){
+                time++;
+                continue;
+            }
+
+            ready.sort((a,b)=>a.remaining-b.remaining);
+
+            let p=ready[0];
+
+            gantt.push({id:p.id,start:time,duration:1});
+
+            p.remaining--;
+            time++;
+
+            if(p.remaining===0){
+                p.ct=time;
+                completed++;
+            }
+        }
+    }
+
+    let totalWT=0,totalTAT=0;
+
+    for(let p of processes){
+        let tat=p.ct-p.at;
+        let wt=tat-p.bt;
+        totalWT+=wt;
+        totalTAT+=tat;
+    }
+
+    let table=`<table>
+    <tr>
+    <th>Process</th><th>Arrival</th><th>Burst</th>
+    <th>Completion</th><th>Turnaround</th><th>Waiting</th>
+    </tr>`;
+
+    for(let p of processes){
+        let tat=p.ct-p.at;
+        let wt=tat-p.bt;
+        table+=`
+        <tr>
+        <td>P${p.id}</td>
+        <td>${p.at}</td>
+        <td>${p.bt}</td>
+        <td>${p.ct}</td>
+        <td>${tat}</td>
+        <td>${wt}</td>
+        </tr>`;
+    }
+
+    table+=`</table>
+    <h3>Average Turnaround Time: ${(totalTAT/n).toFixed(2)}</h3>
+    <h3>Average Waiting Time: ${(totalWT/n).toFixed(2)}</h3>`;
+
+    document.getElementById("result").innerHTML=table;
+
+    drawGantt(gantt);
+}
+
+function drawGantt(gantt){
+    let div=document.getElementById("gantt");
+    div.innerHTML="";
+
+    for(let g of gantt){
+        let block=document.createElement("div");
+        block.className="block";
+        block.style.width=(g.duration*40)+"px";
+        block.innerHTML=`P${g.id}<br><span class="time">${g.start}</span>`;
+        div.appendChild(block);
+    }
+
+    let last=gantt[gantt.length-1];
+    let endTime=last.start+last.duration;
+
+    let end=document.createElement("div");
+    end.className="time";
+    end.style.marginLeft="5px";
+    end.innerHTML=endTime;
+
+    div.appendChild(end);
+}
+
+</script>
+
+</body>
+</html>
